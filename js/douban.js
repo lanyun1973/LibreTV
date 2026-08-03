@@ -1,8 +1,9 @@
-// 豆瓣热门电影电视剧推荐功能 - 已修复418
+// 豆瓣热门电影电视剧推荐功能 - 已修复图片防盗链与418报错
 let defaultMovieTags = ['热门', '最新', '经典', '豆瓣高分', '冷门佳片', '华语', '欧美', '韩国', '日本', '动作', '喜剧', '爱情', '科幻', '悬疑', '恐怖', '治愈'];
 let defaultTvTags = ['热门', '美剧', '英剧', '韩剧', '日剧', '国产剧', '港剧', '日本动画', '综艺', '纪录片'];
 let movieTags = [];
 let tvTags = [];
+
 function loadUserTags() {
     try {
         const savedMovieTags = localStorage.getItem('userMovieTags');
@@ -15,6 +16,7 @@ function loadUserTags() {
         tvTags = [...defaultTvTags];
     }
 }
+
 function saveUserTags() {
     try {
         localStorage.setItem('userMovieTags', JSON.stringify(movieTags));
@@ -24,10 +26,12 @@ function saveUserTags() {
         showToast('保存标签失败', 'error');
     }
 }
+
 let doubanMovieTvCurrentSwitch = 'movie';
 let doubanCurrentTag = '热门';
 let doubanPageStart = 0;
 const doubanPageSize = 16;
+
 function initDouban() {
     const doubanToggle = document.getElementById('doubanToggle');
     if (doubanToggle) {
@@ -51,6 +55,7 @@ function initDouban() {
     setupDoubanRefreshBtn();
     if (localStorage.getItem('doubanEnabled') === 'true') { renderRecommend(doubanCurrentTag, doubanPageSize, doubanPageStart); }
 }
+
 function updateDoubanVisibility() {
     const doubanArea = document.getElementById('doubanArea');
     if (!doubanArea) return;
@@ -61,12 +66,14 @@ function updateDoubanVisibility() {
         if (document.getElementById('douban-results').children.length === 0) { renderRecommend(doubanCurrentTag, doubanPageSize, doubanPageStart); }
     } else { doubanArea.classList.add('hidden'); }
 }
+
 function fillSearchInput(title) {
     if (!title) return;
     const safeTitle = title.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const input = document.getElementById('searchInput');
     if (input) { input.value = safeTitle; input.focus(); showToast('已填充搜索内容，点击搜索按钮开始搜索', 'info'); }
 }
+
 function fillAndSearch(title) {
     if (!title) return;
     const safeTitle = title.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -81,6 +88,7 @@ function fillAndSearch(title) {
         } catch (e) { console.error('更新浏览器历史失败:', e); }
     }
 }
+
 async function fillAndSearchWithDouban(title) {
     if (!title) return;
     const safeTitle = title.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -109,6 +117,7 @@ async function fillAndSearchWithDouban(title) {
         if (window.innerWidth <= 768) { window.scrollTo({ top: 0, behavior: 'smooth' }); }
     }
 }
+
 function renderDoubanMovieTvSwitch() {
     const movieToggle = document.getElementById('douban-movie-toggle');
     const tvToggle = document.getElementById('douban-tv-toggle');
@@ -132,6 +141,7 @@ function renderDoubanMovieTvSwitch() {
         }
     });
 }
+
 function renderDoubanTags(tags) {
     const tagContainer = document.getElementById('douban-tags');
     if (!tagContainer) return;
@@ -153,6 +163,7 @@ function renderDoubanTags(tags) {
         tagContainer.appendChild(btn);
     });
 }
+
 function setupDoubanRefreshBtn() {
     const btn = document.getElementById('douban-refresh');
     if (!btn) return;
@@ -162,12 +173,14 @@ function setupDoubanRefreshBtn() {
         renderRecommend(doubanCurrentTag, doubanPageSize, doubanPageStart);
     };
 }
+
 function fetchDoubanTags() {
     const movieTagsTarget = `https://movie.douban.com/j/search_tags?type=movie`
     fetchDoubanData(movieTagsTarget).then(data => { movieTags = data.tags; if (doubanMovieTvCurrentSwitch === 'movie') { renderDoubanTags(movieTags); } }).catch(error => { console.error("获取豆瓣热门电影标签失败：", error); });
     const tvTagsTarget = `https://movie.douban.com/j/search_tags?type=tv`
     fetchDoubanData(tvTagsTarget).then(data => { tvTags = data.tags; if (doubanMovieTvCurrentSwitch === 'tv') { renderDoubanTags(tvTags); } }).catch(error => { console.error("获取豆瓣热门电视剧标签失败：", error); });
 }
+
 function renderRecommend(tag, pageLimit, pageStart) {
     const container = document.getElementById("douban-results");
     if (!container) return;
@@ -180,6 +193,7 @@ function renderRecommend(tag, pageLimit, pageStart) {
         container.innerHTML = `<div class="col-span-full text-center py-8"><div class="text-red-400">❌ 获取豆瓣数据失败，请稍后重试</div><div class="text-gray-500 text-sm mt-2">提示：使用VPN可能有助于解决此问题</div></div>`;
     });
 }
+
 async function fetchDoubanData(url) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 10000);
@@ -192,12 +206,13 @@ async function fetchDoubanData(url) {
         }
     };
     try {
-        const response = await fetch(PROXY_URL + encodeURIComponent(url), fetchOptions);
+        const proxyPrefix = (typeof PROXY_URL !== 'undefined' && PROXY_URL) ? PROXY_URL : 'https://api.allorigins.win/raw?url=';
+        const response = await fetch(proxyPrefix + encodeURIComponent(url), fetchOptions);
         clearTimeout(timeoutId);
         if (!response.ok) { throw new Error(`HTTP error! Status: ${response.status}`); }
         return await response.json();
     } catch (err) {
-        console.error("豆瓣 API 请求失败（直接代理）：", err);
+        console.error("豆瓣 API 请求失败（主代理）：", err);
         const fallbackUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
         try {
             const fallbackResponse = await fetch(fallbackUrl);
@@ -207,7 +222,8 @@ async function fetchDoubanData(url) {
         } catch (fallbackErr) { console.error("豆瓣 API 备用请求也失败：", fallbackErr); throw fallbackErr; }
     }
 }
-// 核心修复：直接走代理，不再裸连豆瓣 - 已修复418
+
+// 核心修复：清理图片协议前缀并强制统一走第三方加速代理库，解决 418 报错
 function renderDoubanCards(data, container) {
     const fragment = document.createDocumentFragment();
     if (!data.subjects || data.subjects.length === 0) {
@@ -221,15 +237,16 @@ function renderDoubanCards(data, container) {
             card.className = "bg-[#111] hover:bg-[#222] transition-all duration-300 rounded-lg overflow-hidden flex flex-col transform hover:scale-105 shadow-md hover:shadow-lg";
             const safeTitle = item.title.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             const safeRate = (item.rate || "暂无").replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            const originalCoverUrl = item.cover;
-            // 修复：优先用你CF环境变量里的PROXY_URL (wsrv.nl)，并强制带上referer绕过418
-            const baseProxy = (typeof PROXY_URL !== 'undefined' && PROXY_URL) ? PROXY_URL : 'https://wsrv.nl/?url=';
-            let proxiedCoverUrl = baseProxy + encodeURIComponent(originalCoverUrl);
-            if (proxiedCoverUrl.includes('wsrv.nl') && !proxiedCoverUrl.includes('referer=')) {
-                proxiedCoverUrl += '&referer=https://www.douban.com&output=webp';
-            }
-            const fallbackUrl = `https://images.weserv.nl/?url=${encodeURIComponent(originalCoverUrl)}&referer=https://www.douban.com`;
-            // 这里是关键：src直接用代理，不再用originalCoverUrl
+            
+            // 剥离 https:// / http:// 前缀，使图片代理加载更稳定
+            const originalCoverUrl = item.cover || '';
+            const cleanUrl = originalCoverUrl.replace(/^https?:\/\//, '');
+            
+            // 主代理：借助 wsrv.nl 的 WebP 转换输出绕过防盗链
+            const proxiedCoverUrl = `https://wsrv.nl/?url=${encodeURIComponent(cleanUrl)}&output=webp`;
+            // 备用代理
+            const fallbackUrl = `https://images.weserv.nl/?url=${encodeURIComponent(cleanUrl)}&default=ssl`;
+
             card.innerHTML = `
                 <div class="relative w-full aspect-[2/3] overflow-hidden cursor-pointer" onclick="fillAndSearchWithDouban('${safeTitle}')">
                     <img src="${proxiedCoverUrl}" alt="${safeTitle}" 
@@ -248,8 +265,10 @@ function renderDoubanCards(data, container) {
     container.innerHTML = "";
     container.appendChild(fragment);
 }
+
 function resetToHome() { resetSearchArea(); updateDoubanVisibility(); }
 document.addEventListener('DOMContentLoaded', initDouban);
+
 function showTagManageModal() {
     let modal = document.getElementById('tagManageModal');
     if (modal) { document.body.removeChild(modal); }
@@ -265,6 +284,7 @@ function showTagManageModal() {
     deleteButtons.forEach(btn => { btn.addEventListener('click', function() { const tagToDelete = this.getAttribute('data-tag'); deleteTag(tagToDelete); showTagManageModal(); }); });
     document.getElementById('addTagForm').addEventListener('submit', function(e) { e.preventDefault(); const input = document.getElementById('newTagInput'); const newTag = input.value.trim(); if (newTag) { addTag(newTag); input.value = ''; showTagManageModal(); } });
 }
+
 function addTag(tag) {
     const safeTag = tag.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const isMovie = doubanMovieTvCurrentSwitch === 'movie'; const currentTags = isMovie ? movieTags : tvTags;
@@ -273,6 +293,7 @@ function addTag(tag) {
     if (isMovie) { movieTags.push(safeTag); } else { tvTags.push(safeTag); }
     saveUserTags(); renderDoubanTags(); showToast('标签添加成功', 'success');
 }
+
 function deleteTag(tag) {
     if (tag === '热门') { showToast('热门标签不能删除', 'warning'); return; }
     const isMovie = doubanMovieTvCurrentSwitch === 'movie'; const currentTags = isMovie ? movieTags : tvTags;
@@ -283,6 +304,7 @@ function deleteTag(tag) {
         renderDoubanTags(); showToast('标签删除成功', 'success');
     }
 }
+
 function resetTagsToDefault() {
     const isMovie = doubanMovieTvCurrentSwitch === 'movie';
     if (isMovie) { movieTags = [...defaultMovieTags]; } else { tvTags = [...defaultTvTags]; }
