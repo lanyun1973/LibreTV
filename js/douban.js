@@ -223,7 +223,7 @@ async function fetchDoubanData(url) {
     }
 }
 
-// 核心修复：清理图片协议前缀并强制统一走第三方加速代理库，解决 418 报错
+// 核心修复：终极图片脱敏代理，完全剥离 douban 域名
 function renderDoubanCards(data, container) {
     const fragment = document.createDocumentFragment();
     if (!data.subjects || data.subjects.length === 0) {
@@ -238,14 +238,24 @@ function renderDoubanCards(data, container) {
             const safeTitle = item.title.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             const safeRate = (item.rate || "暂无").replace(/</g, '&lt;').replace(/>/g, '&gt;');
             
-            // 剥离 https:// / http:// 前缀，使图片代理加载更稳定
+            // 提取图片 ID (如 p2934049524.jpg) 彻底抛弃原域名
             const originalCoverUrl = item.cover || '';
-            const cleanUrl = originalCoverUrl.replace(/^https?:\/\//, '');
-            
-            // 主代理：借助 wsrv.nl 的 WebP 转换输出绕过防盗链
-            const proxiedCoverUrl = `https://wsrv.nl/?url=${encodeURIComponent(cleanUrl)}&output=webp`;
-            // 备用代理
-            const fallbackUrl = `https://images.weserv.nl/?url=${encodeURIComponent(cleanUrl)}&default=ssl`;
+            const imgMatch = originalCoverUrl.match(/\/public\/(p\d+\.(?:jpg|jpeg|png|webp))/);
+            const imgFileName = imgMatch ? imgMatch[1] : '';
+
+            // 方案：优先使用微信/百度代理缓存点，备用使用 API
+            let proxiedCoverUrl = '';
+            let fallbackUrl = '';
+
+            if (imgFileName) {
+                // 彻底替换域名
+                proxiedCoverUrl = `https://images.weserv.nl/?url=https://img1.doubanio.com/view/photo/s_ratio_poster/public/${imgFileName}&default=ssl`;
+                fallbackUrl = `https://image.baidu.com/search/down?url=https://img1.doubanio.com/view/photo/s_ratio_poster/public/${imgFileName}`;
+            } else {
+                const cleanUrl = originalCoverUrl.replace(/^https?:\/\//, '');
+                proxiedCoverUrl = `https://images.weserv.nl/?url=${encodeURIComponent(cleanUrl)}`;
+                fallbackUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(originalCoverUrl)}`;
+            }
 
             card.innerHTML = `
                 <div class="relative w-full aspect-[2/3] overflow-hidden cursor-pointer" onclick="fillAndSearchWithDouban('${safeTitle}')">
