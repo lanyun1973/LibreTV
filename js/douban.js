@@ -1,4 +1,4 @@
-// 豆瓣热门电影电视剧推荐功能 - 已修复图片防盗链与404/418报错
+// 豆瓣热门电影电视剧推荐功能 - 已修复图片防盗链 418 与 0kB 降级报错
 let defaultMovieTags = ['热门', '最新', '经典', '豆瓣高分', '冷门佳片', '华语', '欧美', '韩国', '日本', '动作', '喜剧', '爱情', '科幻', '悬疑', '恐怖', '治愈'];
 let defaultTvTags = ['热门', '美剧', '英剧', '韩剧', '日剧', '国产剧', '港剧', '日本动画', '综艺', '纪录片'];
 let movieTags = [];
@@ -223,7 +223,7 @@ async function fetchDoubanData(url) {
     }
 }
 
-// 核心渲染：使用你现有的 Cloudflare Worker 代理进行图片解封
+// 💥 核心修改：移除一切降级逻辑，100% 强制走你的 Cloudflare Worker 图片代理
 function renderDoubanCards(data, container) {
     const fragment = document.createDocumentFragment();
     if (!data.subjects || data.subjects.length === 0) {
@@ -232,8 +232,8 @@ function renderDoubanCards(data, container) {
         emptyEl.innerHTML = `<div class="text-pink-500">❌ 暂无数据，请尝试其他分类或刷新</div>`;
         fragment.appendChild(emptyEl);
     } else {
-        // 你的 Cloudflare Worker 图片代理节点
-        const MY_WORKER_PROXY = "https://img.yunlan9898.eu.org/"; 
+        // 你的 Cloudflare Worker 图片代理域名（末尾带斜杠）
+        const WORKER_BASE = "https://img.yunlan9898.eu.org/"; 
         
         data.subjects.forEach(item => {
             const card = document.createElement("div");
@@ -241,16 +241,24 @@ function renderDoubanCards(data, container) {
             const safeTitle = item.title.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             const safeRate = (item.rate || "暂无").replace(/</g, '&lt;').replace(/>/g, '&gt;');
             
-            const originalCoverUrl = item.cover || '';
+            let rawUrl = item.cover || '';
             
-            // 拼接你专属代理点的完整请求路径
-            const proxiedCoverUrl = MY_WORKER_PROXY + originalCoverUrl;
+            // 彻底清洗 URL：清洗可能残存的第三方代理前缀，还原真实豆瓣图片 url
+            if (rawUrl.includes('http')) {
+                const lastHttpIndex = rawUrl.lastIndexOf('http');
+                if (lastHttpIndex > 0) {
+                    rawUrl = decodeURIComponent(rawUrl.substring(lastHttpIndex));
+                }
+            }
+
+            // 强制拼接为：https://img.yunlan9898.eu.org/https://img3.doubanio.com/...
+            const finalImgUrl = WORKER_BASE + rawUrl;
 
             card.innerHTML = `
                 <div class="relative w-full aspect-[2/3] overflow-hidden cursor-pointer" onclick="fillAndSearchWithDouban('${safeTitle}')">
-                    <img src="${proxiedCoverUrl}" alt="${safeTitle}" 
+                    <img src="${finalImgUrl}" alt="${safeTitle}" 
                         class="w-full h-full object-cover transition-transform duration-500 hover:scale-110"
-                        loading="lazy" referrerpolicy="no-referrer">
+                        loading="lazy">
                     <div class="absolute inset-0 bg-gradient-to-t from-black to-transparent opacity-60"></div>
                     <div class="absolute bottom-2 left-2 bg-black/70 text-white text-xs px-2 py-1 rounded-sm"><span class="text-yellow-400">★</span> ${safeRate}</div>
                     <div class="absolute bottom-2 right-2 bg-black/70 text-white text-xs px-2 py-1 rounded-sm hover:bg-[#333] transition-colors"><a href="${item.url}" target="_blank" rel="noopener noreferrer" title="在豆瓣查看" onclick="event.stopPropagation();">🔗</a></div>
