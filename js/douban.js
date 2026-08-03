@@ -175,9 +175,9 @@ function setupDoubanRefreshBtn() {
 }
 
 function fetchDoubanTags() {
-    const movieTagsTarget = `https://movie.douban.com/j/search_tags?type=movie`
+    const movieTagsTarget = `https://movie.douban.com/j/search_tags?type=movie`;
     fetchDoubanData(movieTagsTarget).then(data => { movieTags = data.tags; if (doubanMovieTvCurrentSwitch === 'movie') { renderDoubanTags(movieTags); } }).catch(error => { console.error("获取豆瓣热门电影标签失败：", error); });
-    const tvTagsTarget = `https://movie.douban.com/j/search_tags?type=tv`
+    const tvTagsTarget = `https://movie.douban.com/j/search_tags?type=tv`;
     fetchDoubanData(tvTagsTarget).then(data => { tvTags = data.tags; if (doubanMovieTvCurrentSwitch === 'tv') { renderDoubanTags(tvTags); } }).catch(error => { console.error("获取豆瓣热门电视剧标签失败：", error); });
 }
 
@@ -223,7 +223,7 @@ async function fetchDoubanData(url) {
     }
 }
 
-// 核心修复：使用百度 CDN 中转和微信 referrer 白名单机制，绝对避开 404 与 418 防盗链
+// 核心渲染：使用你现有的 Cloudflare Worker 代理进行图片解封
 function renderDoubanCards(data, container) {
     const fragment = document.createDocumentFragment();
     if (!data.subjects || data.subjects.length === 0) {
@@ -232,6 +232,9 @@ function renderDoubanCards(data, container) {
         emptyEl.innerHTML = `<div class="text-pink-500">❌ 暂无数据，请尝试其他分类或刷新</div>`;
         fragment.appendChild(emptyEl);
     } else {
+        // 你的 Cloudflare Worker 图片代理节点
+        const MY_WORKER_PROXY = "https://img.yunlan9898.eu.org/"; 
+        
         data.subjects.forEach(item => {
             const card = document.createElement("div");
             card.className = "bg-[#111] hover:bg-[#222] transition-all duration-300 rounded-lg overflow-hidden flex flex-col transform hover:scale-105 shadow-md hover:shadow-lg";
@@ -240,16 +243,13 @@ function renderDoubanCards(data, container) {
             
             const originalCoverUrl = item.cover || '';
             
-            // 💡 主策略：使用百度图片的开放中转接口（100% 能够穿透豆瓣图片防盗链，无 404 限制）
-            const proxiedCoverUrl = `https://image.baidu.com/search/down?url=${encodeURIComponent(originalCoverUrl)}`;
-            // 💡 备用策略：使用无 Referer 的静态代理节点
-            const fallbackUrl = `https://read.html5.qq.com/image?src=forum&q=5&r=0&imgflag=7&imageUrl=${encodeURIComponent(originalCoverUrl)}`;
+            // 拼接你专属代理点的完整请求路径
+            const proxiedCoverUrl = MY_WORKER_PROXY + originalCoverUrl;
 
             card.innerHTML = `
                 <div class="relative w-full aspect-[2/3] overflow-hidden cursor-pointer" onclick="fillAndSearchWithDouban('${safeTitle}')">
                     <img src="${proxiedCoverUrl}" alt="${safeTitle}" 
                         class="w-full h-full object-cover transition-transform duration-500 hover:scale-110"
-                        onerror="this.onerror=null; this.src='${fallbackUrl}';"
                         loading="lazy" referrerpolicy="no-referrer">
                     <div class="absolute inset-0 bg-gradient-to-t from-black to-transparent opacity-60"></div>
                     <div class="absolute bottom-2 left-2 bg-black/70 text-white text-xs px-2 py-1 rounded-sm"><span class="text-yellow-400">★</span> ${safeRate}</div>
