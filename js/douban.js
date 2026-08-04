@@ -1,4 +1,4 @@
-// LibreTV - 豆瓣热门推荐 (Cloudflare Functions 纯动态代理版)
+// LibreTV - 豆瓣热门推荐 (Cloudflare Functions 纯动态代理 + 图片防盗链修复版)
 (function() {
     'use strict';
 
@@ -112,7 +112,7 @@
         };
     }
 
-    // 请求自己的 Cloudflare Pages Functions 接口 (/functions/douban.js 对应路径 /douban)
+    // 请求 Cloudflare Functions 接口 (/functions/douban.js)
     async function fetchApiData(tag, pageLimit, pageStart) {
         const apiUrl = `/douban?type=${doubanMovieTvCurrentSwitch}&tag=${encodeURIComponent(tag)}&limit=${pageLimit}&start=${pageStart}`;
         
@@ -139,7 +139,7 @@
             });
     }
 
-    // 卡片渲染与图片防盗链代理
+    // 卡片渲染及防盗链图片处理
     function renderDoubanCards(data, container) {
         container.innerHTML = "";
         const list = (data && data.subjects) ? data.subjects : (Array.isArray(data) ? data : []);
@@ -160,7 +160,7 @@
             
             let rawUrl = item.cover || item.poster || '';
             
-            // 提取纯净图片 URL 路径（防止二次转义造成的 400 报错）
+            // 清理链接，避免 URL 重复转义导致的 400 错
             if (rawUrl.includes('http')) {
                 const lastHttpIndex = rawUrl.lastIndexOf('http');
                 if (lastHttpIndex >= 0) {
@@ -168,12 +168,18 @@
                 }
             }
             
-            // 使用 Weserv 反代图片，破除豆瓣防盗链
-            const finalImgUrl = `https://images.weserv.nl/?url=${encodeURIComponent(rawUrl)}`;
+            // 策略1：直接使用官方直链 + referrerpolicy="no-referrer" 绕过防盗链（速度最快）
+            // 策略2：如果直链加载失败，onerror 自动切到 wp.com CDN 代理补救
+            const backupImgUrl = `https://wp.com/` + rawUrl.replace(/^https?:\/\//, '');
 
             card.innerHTML = `
                 <div class="relative w-full aspect-[2/3] overflow-hidden cursor-pointer" onclick="window.fillAndSearch('${safeTitle}')">
-                    <img src="${finalImgUrl}" alt="${safeTitle}" class="w-full h-full object-cover" loading="lazy" onerror="this.onerror=null;this.src='image/logo.png'">
+                    <img src="${rawUrl}" 
+                         referrerpolicy="no-referrer" 
+                         alt="${safeTitle}" 
+                         class="w-full h-full object-cover" 
+                         loading="lazy" 
+                         onerror="this.onerror=null;this.src='${backupImgUrl}'">
                     <div class="absolute inset-0 bg-gradient-to-t from-black to-transparent opacity-60"></div>
                     <div class="absolute bottom-2 left-2 bg-black/70 text-white text-xs px-2 py-1 rounded-sm"><span class="text-yellow-400">★</span> ${safeRate}</div>
                 </div>
@@ -187,7 +193,7 @@
         container.appendChild(fragment);
     }
 
-    // 搜索联动
+    // 搜索框联动
     window.fillAndSearch = function(title) {
         const input = document.getElementById('searchInput');
         if (input) {
