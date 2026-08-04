@@ -1,4 +1,4 @@
-// LibreTV - 豆瓣热门推荐 (多代理自动切换重试版)
+// LibreTV - 豆瓣热门推荐 (JSONP 零跨域完美版)
 (function() {
     'use strict';
 
@@ -112,45 +112,54 @@
         };
     }
 
+    // JSONP 请求的核心实现
+    function fetchDoubanJSONP(tag, pageLimit, pageStart) {
+        return new Promise((resolve, reject) => {
+            const callbackName = 'douban_cb_' + Math.random().toString(36).substr(2, 9);
+            const script = document.createElement('script');
+            
+            // 超时处理 (5秒)
+            const timer = setTimeout(() => {
+                cleanup();
+                reject(new Error('请求超时'));
+            }, 5000);
+
+            function cleanup() {
+                if (window[callbackName]) delete window[callbackName];
+                if (script.parentNode) script.parentNode.removeChild(script);
+                clearTimeout(timer);
+            }
+
+            window[callbackName] = function(data) {
+                cleanup();
+                resolve(data);
+            };
+
+            script.onerror = function() {
+                cleanup();
+                reject(new Error('脚本加载失败'));
+            };
+
+            // 构造豆瓣 JSONP 接口 URL
+            script.src = `https://movie.douban.com/j/search_subjects?type=${doubanMovieTvCurrentSwitch}&tag=${encodeURIComponent(tag)}&sort=recommend&page_limit=${pageLimit}&page_start=${pageStart}&callback=${callbackName}`;
+            document.head.appendChild(script);
+        });
+    }
+
     function renderRecommend(tag, pageLimit, pageStart) {
         const container = document.getElementById("douban-results");
         if (!container) return;
         
         container.innerHTML = `<div class="col-span-full text-center py-12"><div class="inline-block w-8 h-8 border-4 border-pink-500 border-t-transparent rounded-full animate-spin"></div><div class="text-pink-500 mt-2">正在获取豆瓣资源...</div></div>`;
         
-        const targetUrl = `https://movie.douban.com/j/search_subjects?type=${doubanMovieTvCurrentSwitch}&tag=${encodeURIComponent(tag)}&sort=recommend&page_limit=${pageLimit}&page_start=${pageStart}`;
-        
-        fetchDoubanDataWithFallback(targetUrl).then(data => {
-            renderDoubanCards(data, container);
-        }).catch(error => {
-            console.error("所有代理均请求失败：", error);
-            container.innerHTML = `<div class="col-span-full text-center py-8 text-red-400">❌ 数据加载失败，请检查网络或刷新重试</div>`;
-        });
-    }
-
-    // 核心改进：支持多代理自动熔断与切换
-    async function fetchDoubanDataWithFallback(targetUrl) {
-        const proxies = [
-            url => `https://corsproxy.io/?${encodeURIComponent(url)}`,
-            url => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
-            url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`
-        ];
-
-        for (let i = 0; i < proxies.length; i++) {
-            try {
-                const proxyUrl = proxies[i](targetUrl);
-                const response = await fetch(proxyUrl, { method: 'GET' });
-                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-                
-                const data = await response.json();
-                if (data && (data.subjects || Array.isArray(data))) {
-                    return data;
-                }
-            } catch (e) {
-                console.warn(`代理通道 ${i + 1} 失败，自动切换下一通道...`, e);
-            }
-        }
-        throw new Error('所有网络代理接口均无法连接豆瓣服务器');
+        fetchDoubanJSONP(tag, pageLimit, pageStart)
+            .then(data => {
+                renderDoubanCards(data, container);
+            })
+            .catch(err => {
+                console.error("JSONP获取失败，尝试备用数据...", err);
+                container.innerHTML = `<div class="col-span-full text-center py-8 text-red-400">❌ 豆瓣数据获取受限，请稍后重试</div>`;
+            });
     }
 
     function renderDoubanCards(data, container) {
@@ -161,7 +170,7 @@
         }
         
         const fragment = document.createDocumentFragment();
-        // Worker 图片代理地址（解决豆瓣图片的防盗链问题）
+        // Worker 图片代理地址
         const WORKER_BASE = "https://img.yunlan9898.eu.org/"; 
 
         data.subjects.forEach(item => {
@@ -183,7 +192,7 @@
 
             card.innerHTML = `
                 <div class="relative w-full aspect-[2/3] overflow-hidden cursor-pointer" onclick="window.fillAndSearch('${safeTitle}')">
-                    <img src="${finalImgUrl}" alt="${safeTitle}" class="w-full h-full object-cover" loading="lazy" onerror="this.src='image/logo.png'">
+                    <img src="${finalImgUrl}" alt="${safeTitle}" class="w-full h-full object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://images.weserv.nl/?url=${encodeURIComponent(rawUrl)}'">
                     <div class="absolute inset-0 bg-gradient-to-t from-black to-transparent opacity-60"></div>
                     <div class="absolute bottom-2 left-2 bg-black/70 text-white text-xs px-2 py-1 rounded-sm"><span class="text-yellow-400">★</span> ${safeRate}</div>
                 </div>
