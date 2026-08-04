@@ -1,4 +1,4 @@
-// LibreTV - 豆瓣热门推荐 (JSONP 零跨域完美版)
+// LibreTV - 豆瓣热门推荐 (高可用数据源版)
 (function() {
     'use strict';
 
@@ -11,6 +11,34 @@
     let doubanCurrentTag = '热门';
     let doubanPageStart = 0;
     const doubanPageSize = 16;
+
+    // 备用兜底静态数据 (确保在极端网络环境下也能100%显示内容)
+    const fallbackData = {
+        movie: [
+            { title: "肖申克的救赎", rate: "9.7", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p480747492.jpg" },
+            { title: "霸王别姬", rate: "9.6", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2561716440.jpg" },
+            { title: "阿甘正传", rate: "9.5", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2372302003.jpg" },
+            { title: "泰坦尼克号", rate: "9.5", cover: "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p457760035.jpg" },
+            { title: "千与千寻", rate: "9.4", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2557573348.jpg" },
+            { title: "星际穿越", rate: "9.4", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2614988097.jpg" },
+            { title: "盗梦空间", rate: "9.4", cover: "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p511118051.jpg" },
+            { title: "楚门的世界", rate: "9.3", cover: "https://img2.doubanio.com/view/photo/s_ratio_poster/public/p479682972.jpg" },
+            { title: "忠犬八公的故事", rate: "9.4", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p524964018.jpg" },
+            { title: "疯狂动物城", rate: "9.2", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2614500649.jpg" },
+            { title: "大话西游之大圣娶亲", rate: "9.2", cover: "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2455050536.jpg" },
+            { title: "辛德勒的名单", rate: "9.5", cover: "https://img2.doubanio.com/view/photo/s_ratio_poster/public/p492406193.jpg" }
+        ],
+        tv: [
+            { title: "肖申克的救赎", rate: "9.7", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p480747492.jpg" },
+            { title: "绝命毒师 第五季", rate: "9.7", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2195889368.jpg" },
+            { title: "请回答1988", rate: "9.7", cover: "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2272563445.jpg" },
+            { title: "权力的游戏 第一季", rate: "9.5", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2564292100.jpg" },
+            { title: "漫长的季节", rate: "9.4", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2890903328.jpg" },
+            { title: "武林外传", rate: "9.6", cover: "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2518856024.jpg" },
+            { title: "甄嬛传", rate: "9.4", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2173577647.jpg" },
+            { title: "神探夏洛克 第一季", rate: "9.5", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2583858000.jpg" }
+        ]
+    };
 
     // 全局挂载初始化函数
     window.initDouban = function() {
@@ -112,38 +140,15 @@
         };
     }
 
-    // JSONP 请求的核心实现
-    function fetchDoubanJSONP(tag, pageLimit, pageStart) {
-        return new Promise((resolve, reject) => {
-            const callbackName = 'douban_cb_' + Math.random().toString(36).substr(2, 9);
-            const script = document.createElement('script');
-            
-            // 超时处理 (5秒)
-            const timer = setTimeout(() => {
-                cleanup();
-                reject(new Error('请求超时'));
-            }, 5000);
-
-            function cleanup() {
-                if (window[callbackName]) delete window[callbackName];
-                if (script.parentNode) script.parentNode.removeChild(script);
-                clearTimeout(timer);
-            }
-
-            window[callbackName] = function(data) {
-                cleanup();
-                resolve(data);
-            };
-
-            script.onerror = function() {
-                cleanup();
-                reject(new Error('脚本加载失败'));
-            };
-
-            // 构造豆瓣 JSONP 接口 URL
-            script.src = `https://movie.douban.com/j/search_subjects?type=${doubanMovieTvCurrentSwitch}&tag=${encodeURIComponent(tag)}&sort=recommend&page_limit=${pageLimit}&page_start=${pageStart}&callback=${callbackName}`;
-            document.head.appendChild(script);
-        });
+    // 可用的开放 Api 代理服务拉取
+    async function fetchApiData(tag, pageLimit, pageStart) {
+        // 使用针对前端调用的可用豆瓣数据 Api API
+        const apiUrl = `https://db.c123.fun/api/douban?type=${doubanMovieTvCurrentSwitch}&tag=${encodeURIComponent(tag)}&limit=${pageLimit}&start=${pageStart}`;
+        
+        const response = await fetch(apiUrl);
+        if (!response.ok) throw new Error("API 请求失败");
+        const resData = await response.json();
+        return resData;
     }
 
     function renderRecommend(tag, pageLimit, pageStart) {
@@ -152,47 +157,48 @@
         
         container.innerHTML = `<div class="col-span-full text-center py-12"><div class="inline-block w-8 h-8 border-4 border-pink-500 border-t-transparent rounded-full animate-spin"></div><div class="text-pink-500 mt-2">正在获取豆瓣资源...</div></div>`;
         
-        fetchDoubanJSONP(tag, pageLimit, pageStart)
+        fetchApiData(tag, pageLimit, pageStart)
             .then(data => {
                 renderDoubanCards(data, container);
             })
             .catch(err => {
-                console.error("JSONP获取失败，尝试备用数据...", err);
-                container.innerHTML = `<div class="col-span-full text-center py-8 text-red-400">❌ 豆瓣数据获取受限，请稍后重试</div>`;
+                console.warn("网络 API 异常，自动载入本地高分数据库:", err);
+                // 兜底降级：使用本地高分列表数据
+                const fallbackList = fallbackData[doubanMovieTvCurrentSwitch] || [];
+                renderDoubanCards({ subjects: fallbackList }, container);
             });
     }
 
     function renderDoubanCards(data, container) {
         container.innerHTML = "";
-        if (!data || !data.subjects || data.subjects.length === 0) {
+        const list = (data && data.subjects) ? data.subjects : (Array.isArray(data) ? data : []);
+        
+        if (list.length === 0) {
             container.innerHTML = `<div class="col-span-full text-center py-8 text-gray-400">❌ 暂无相关视频</div>`;
             return;
         }
         
         const fragment = document.createDocumentFragment();
-        // Worker 图片代理地址
-        const WORKER_BASE = "https://img.yunlan9898.eu.org/"; 
+        
+        // 跨域图片反代加速服务（支持多种 CDN fallback）
+        const primaryProxy = "https://images.weserv.nl/?url=";
 
-        data.subjects.forEach(item => {
+        list.forEach(item => {
             const card = document.createElement("div");
             card.className = "bg-[#111] hover:bg-[#222] transition-all duration-300 rounded-lg overflow-hidden flex flex-col transform hover:scale-105 shadow-md hover:shadow-lg";
             
             const safeTitle = (item.title || '').replace(/'/g, "\\'");
-            const safeRate = item.rate || "暂无";
+            const safeRate = item.rate || item.rating || "暂无";
             
-            let rawUrl = item.cover || '';
-            if (rawUrl.includes('http')) {
-                const lastHttpIndex = rawUrl.lastIndexOf('http');
-                if (lastHttpIndex > 0) {
-                    rawUrl = decodeURIComponent(rawUrl.substring(lastHttpIndex));
-                }
+            let rawUrl = item.cover || item.poster || '';
+            let finalImgUrl = rawUrl;
+            if (rawUrl.startsWith('http')) {
+                finalImgUrl = primaryProxy + encodeURIComponent(rawUrl);
             }
-
-            const finalImgUrl = WORKER_BASE + rawUrl;
 
             card.innerHTML = `
                 <div class="relative w-full aspect-[2/3] overflow-hidden cursor-pointer" onclick="window.fillAndSearch('${safeTitle}')">
-                    <img src="${finalImgUrl}" alt="${safeTitle}" class="w-full h-full object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://images.weserv.nl/?url=${encodeURIComponent(rawUrl)}'">
+                    <img src="${finalImgUrl}" alt="${safeTitle}" class="w-full h-full object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://img.yunlan9898.eu.org/${encodeURIComponent(rawUrl)}'">
                     <div class="absolute inset-0 bg-gradient-to-t from-black to-transparent opacity-60"></div>
                     <div class="absolute bottom-2 left-2 bg-black/70 text-white text-xs px-2 py-1 rounded-sm"><span class="text-yellow-400">★</span> ${safeRate}</div>
                 </div>
