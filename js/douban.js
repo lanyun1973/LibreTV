@@ -1,4 +1,4 @@
-// LibreTV - 豆瓣热门推荐 (Cloudflare Functions 纯动态代理 + 图片防盗链修复版)
+// LibreTV - 豆瓣热门推荐 (图片 URL 畸形修复版)
 (function() {
     'use strict';
 
@@ -112,7 +112,7 @@
         };
     }
 
-    // 请求 Cloudflare Functions 接口 (/functions/douban.js)
+    // 请求 Cloudflare Functions 代理
     async function fetchApiData(tag, pageLimit, pageStart) {
         const apiUrl = `/douban?type=${doubanMovieTvCurrentSwitch}&tag=${encodeURIComponent(tag)}&limit=${pageLimit}&start=${pageStart}`;
         
@@ -122,7 +122,7 @@
         return resData;
     }
 
-    // 核心渲染逻辑
+    // 渲染逻辑
     function renderRecommend(tag, pageLimit, pageStart) {
         const container = document.getElementById("douban-results");
         if (!container) return;
@@ -139,7 +139,7 @@
             });
     }
 
-    // 卡片渲染及防盗链图片处理
+    // 核心卡片渲染（修复 URL 拼接问题）
     function renderDoubanCards(data, container) {
         container.innerHTML = "";
         const list = (data && data.subjects) ? data.subjects : (Array.isArray(data) ? data : []);
@@ -160,22 +160,26 @@
             
             let rawUrl = item.cover || item.poster || '';
             
-            // 清理链接，避免 URL 重复转义导致的 400 错
+            // 1. 彻底解码并清洗 URL，提取出纯净的 http(s) 链接
+            try {
+                rawUrl = decodeURIComponent(rawUrl);
+            } catch(e){}
+            
             if (rawUrl.includes('http')) {
-                const lastHttpIndex = rawUrl.lastIndexOf('http');
-                if (lastHttpIndex >= 0) {
-                    rawUrl = rawUrl.substring(lastHttpIndex);
+                const httpIdx = rawUrl.lastIndexOf('http');
+                if (httpIdx >= 0) {
+                    rawUrl = rawUrl.substring(httpIdx);
                 }
             }
-            
-            // 策略1：直接使用官方直链 + referrerpolicy="no-referrer" 绕过防盗链（速度最快）
-            // 策略2：如果直链加载失败，onerror 自动切到 wp.com CDN 代理补救
-            const backupImgUrl = `https://wp.com/` + rawUrl.replace(/^https?:\/\//, '');
+
+            // 2. 构造绝对路径的突破防盗链图片代理（采用 weserv 稳定节点）
+            const finalImgUrl = `https://images.weserv.nl/?url=${encodeURIComponent(rawUrl)}`;
+            // 备用 MoonTV 同款代理节点
+            const backupImgUrl = `https://img.yunlan9898.eu.org/?url=${encodeURIComponent(rawUrl)}`;
 
             card.innerHTML = `
                 <div class="relative w-full aspect-[2/3] overflow-hidden cursor-pointer" onclick="window.fillAndSearch('${safeTitle}')">
-                    <img src="${rawUrl}" 
-                         referrerpolicy="no-referrer" 
+                    <img src="${finalImgUrl}" 
                          alt="${safeTitle}" 
                          class="w-full h-full object-cover" 
                          loading="lazy" 
