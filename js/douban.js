@@ -1,4 +1,4 @@
-// LibreTV - 豆瓣热门推荐 (纯动态接口版)
+// LibreTV - 豆瓣热门推荐 (Cloudflare Functions 纯动态代理版)
 (function() {
     'use strict';
 
@@ -112,9 +112,9 @@
         };
     }
 
-    // 纯动态 Api 数据请求接口
+    // 请求自己的 Cloudflare Pages Functions 接口 (/functions/douban.js 对应路径 /douban)
     async function fetchApiData(tag, pageLimit, pageStart) {
-        const apiUrl = `https://db.c123.fun/api/douban?type=${doubanMovieTvCurrentSwitch}&tag=${encodeURIComponent(tag)}&limit=${pageLimit}&start=${pageStart}`;
+        const apiUrl = `/douban?type=${doubanMovieTvCurrentSwitch}&tag=${encodeURIComponent(tag)}&limit=${pageLimit}&start=${pageStart}`;
         
         const response = await fetch(apiUrl);
         if (!response.ok) throw new Error(`HTTP 错误! 状态码: ${response.status}`);
@@ -122,7 +122,7 @@
         return resData;
     }
 
-    // 核心渲染逻辑 (纯动态模式)
+    // 核心渲染逻辑
     function renderRecommend(tag, pageLimit, pageStart) {
         const container = document.getElementById("douban-results");
         if (!container) return;
@@ -135,11 +135,11 @@
             })
             .catch(err => {
                 console.error("动态 API 接口请求失败:", err);
-                container.innerHTML = `<div class="col-span-full text-center py-8 text-gray-400">❌ 暂时无法获取数据，请检查网络或稍后刷新</div>`;
+                container.innerHTML = `<div class="col-span-full text-center py-8 text-gray-400">❌ 暂无相关视频</div>`;
             });
     }
 
-    // 卡片渲染及防盗链图片处理
+    // 卡片渲染与图片防盗链代理
     function renderDoubanCards(data, container) {
         container.innerHTML = "";
         const list = (data && data.subjects) ? data.subjects : (Array.isArray(data) ? data : []);
@@ -160,7 +160,7 @@
             
             let rawUrl = item.cover || item.poster || '';
             
-            // 清理并提取真正的图片链接（防止链接转义重复造成 400 报错）
+            // 提取纯净图片 URL 路径（防止二次转义造成的 400 报错）
             if (rawUrl.includes('http')) {
                 const lastHttpIndex = rawUrl.lastIndexOf('http');
                 if (lastHttpIndex >= 0) {
@@ -168,7 +168,7 @@
                 }
             }
             
-            // 使用 Weserv 图片 CDN 反代（破除豆瓣防盗链）
+            // 使用 Weserv 反代图片，破除豆瓣防盗链
             const finalImgUrl = `https://images.weserv.nl/?url=${encodeURIComponent(rawUrl)}`;
 
             card.innerHTML = `
@@ -187,7 +187,7 @@
         container.appendChild(fragment);
     }
 
-    // 联动搜索框
+    // 搜索联动
     window.fillAndSearch = function(title) {
         const input = document.getElementById('searchInput');
         if (input) {
@@ -201,7 +201,7 @@
         }
     };
 
-    // 自动加载监听
+    // 页面加载自动运行
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', window.initDouban);
     } else {
