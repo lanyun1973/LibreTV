@@ -1,4 +1,4 @@
-// LibreTV - 豆瓣热门推荐 (高可用数据源版)
+// LibreTV - 豆瓣热门推荐 (纯动态接口版)
 (function() {
     'use strict';
 
@@ -12,35 +12,7 @@
     let doubanPageStart = 0;
     const doubanPageSize = 16;
 
-    // 备用兜底静态数据 (确保在极端网络环境下也能100%显示内容)
-    const fallbackData = {
-        movie: [
-            { title: "肖申克的救赎", rate: "9.7", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p480747492.jpg" },
-            { title: "霸王别姬", rate: "9.6", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2561716440.jpg" },
-            { title: "阿甘正传", rate: "9.5", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2372302003.jpg" },
-            { title: "泰坦尼克号", rate: "9.5", cover: "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p457760035.jpg" },
-            { title: "千与千寻", rate: "9.4", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2557573348.jpg" },
-            { title: "星际穿越", rate: "9.4", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2614988097.jpg" },
-            { title: "盗梦空间", rate: "9.4", cover: "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p511118051.jpg" },
-            { title: "楚门的世界", rate: "9.3", cover: "https://img2.doubanio.com/view/photo/s_ratio_poster/public/p479682972.jpg" },
-            { title: "忠犬八公的故事", rate: "9.4", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p524964018.jpg" },
-            { title: "疯狂动物城", rate: "9.2", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2614500649.jpg" },
-            { title: "大话西游之大圣娶亲", rate: "9.2", cover: "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2455050536.jpg" },
-            { title: "辛德勒的名单", rate: "9.5", cover: "https://img2.doubanio.com/view/photo/s_ratio_poster/public/p492406193.jpg" }
-        ],
-        tv: [
-            { title: "肖申克的救赎", rate: "9.7", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p480747492.jpg" },
-            { title: "绝命毒师 第五季", rate: "9.7", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2195889368.jpg" },
-            { title: "请回答1988", rate: "9.7", cover: "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2272563445.jpg" },
-            { title: "权力的游戏 第一季", rate: "9.5", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2564292100.jpg" },
-            { title: "漫长的季节", rate: "9.4", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2890903328.jpg" },
-            { title: "武林外传", rate: "9.6", cover: "https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2518856024.jpg" },
-            { title: "甄嬛传", rate: "9.4", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2173577647.jpg" },
-            { title: "神探夏洛克 第一季", rate: "9.5", cover: "https://img1.doubanio.com/view/photo/s_ratio_poster/public/p2583858000.jpg" }
-        ]
-    };
-
-    // 全局挂载初始化函数
+    // 全局初始化入口
     window.initDouban = function() {
         try {
             localStorage.setItem('doubanEnabled', 'true');
@@ -140,17 +112,17 @@
         };
     }
 
-    // 可用的开放 Api 代理服务拉取
+    // 纯动态 Api 数据请求接口
     async function fetchApiData(tag, pageLimit, pageStart) {
-        // 使用针对前端调用的可用豆瓣数据 Api API
         const apiUrl = `https://db.c123.fun/api/douban?type=${doubanMovieTvCurrentSwitch}&tag=${encodeURIComponent(tag)}&limit=${pageLimit}&start=${pageStart}`;
         
         const response = await fetch(apiUrl);
-        if (!response.ok) throw new Error("API 请求失败");
+        if (!response.ok) throw new Error(`HTTP 错误! 状态码: ${response.status}`);
         const resData = await response.json();
         return resData;
     }
 
+    // 核心渲染逻辑 (纯动态模式)
     function renderRecommend(tag, pageLimit, pageStart) {
         const container = document.getElementById("douban-results");
         if (!container) return;
@@ -162,13 +134,12 @@
                 renderDoubanCards(data, container);
             })
             .catch(err => {
-                console.warn("网络 API 异常，自动载入本地高分数据库:", err);
-                // 兜底降级：使用本地高分列表数据
-                const fallbackList = fallbackData[doubanMovieTvCurrentSwitch] || [];
-                renderDoubanCards({ subjects: fallbackList }, container);
+                console.error("动态 API 接口请求失败:", err);
+                container.innerHTML = `<div class="col-span-full text-center py-8 text-gray-400">❌ 暂时无法获取数据，请检查网络或稍后刷新</div>`;
             });
     }
 
+    // 卡片渲染及防盗链图片处理
     function renderDoubanCards(data, container) {
         container.innerHTML = "";
         const list = (data && data.subjects) ? data.subjects : (Array.isArray(data) ? data : []);
@@ -179,9 +150,6 @@
         }
         
         const fragment = document.createDocumentFragment();
-        
-        // 跨域图片反代加速服务（支持多种 CDN fallback）
-        const primaryProxy = "https://images.weserv.nl/?url=";
 
         list.forEach(item => {
             const card = document.createElement("div");
@@ -191,14 +159,21 @@
             const safeRate = item.rate || item.rating || "暂无";
             
             let rawUrl = item.cover || item.poster || '';
-            let finalImgUrl = rawUrl;
-            if (rawUrl.startsWith('http')) {
-                finalImgUrl = primaryProxy + encodeURIComponent(rawUrl);
+            
+            // 清理并提取真正的图片链接（防止链接转义重复造成 400 报错）
+            if (rawUrl.includes('http')) {
+                const lastHttpIndex = rawUrl.lastIndexOf('http');
+                if (lastHttpIndex >= 0) {
+                    rawUrl = rawUrl.substring(lastHttpIndex);
+                }
             }
+            
+            // 使用 Weserv 图片 CDN 反代（破除豆瓣防盗链）
+            const finalImgUrl = `https://images.weserv.nl/?url=${encodeURIComponent(rawUrl)}`;
 
             card.innerHTML = `
                 <div class="relative w-full aspect-[2/3] overflow-hidden cursor-pointer" onclick="window.fillAndSearch('${safeTitle}')">
-                    <img src="${finalImgUrl}" alt="${safeTitle}" class="w-full h-full object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://img.yunlan9898.eu.org/${encodeURIComponent(rawUrl)}'">
+                    <img src="${finalImgUrl}" alt="${safeTitle}" class="w-full h-full object-cover" loading="lazy" onerror="this.onerror=null;this.src='image/logo.png'">
                     <div class="absolute inset-0 bg-gradient-to-t from-black to-transparent opacity-60"></div>
                     <div class="absolute bottom-2 left-2 bg-black/70 text-white text-xs px-2 py-1 rounded-sm"><span class="text-yellow-400">★</span> ${safeRate}</div>
                 </div>
@@ -212,6 +187,7 @@
         container.appendChild(fragment);
     }
 
+    // 联动搜索框
     window.fillAndSearch = function(title) {
         const input = document.getElementById('searchInput');
         if (input) {
